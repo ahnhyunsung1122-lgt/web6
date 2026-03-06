@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Action Platformer</title>
+<style>
+  body { margin:0; font-family:sans-serif; overflow:hidden; background:#111; }
+  canvas { display:block; margin:auto; background:#111; border:2px solid #fff; }
+  #info { text-align:center; font-size:18px; margin:10px; color:#fff; }
+</style>
+</head>
+<body>
+
+<div id="info">점수: 0 | 스테이지: 1</div>
+<canvas id="gameCanvas" width="640" height="360"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// 게임 상태
+let score = 0;
+let stage = 1;
+let bgColors = ["#111","#222","#333","#444","#555","#666","#777","#888","#999","#aaa"];
+
+// 플레이어
+const player = { x:50, y:300, width:30, height:30, dx:0, dy:0, speed:4, jumpPower:10, onGround:false, bullets:[] };
+const gravity = 0.5;
+
+// 키 입력
+let keys = {};
+document.addEventListener("keydown", e=>keys[e.key]=true);
+document.addEventListener("keyup", e=>keys[e.key]=false);
+
+// 플랫폼, 아이템, 장애물, 적
+let platforms = [];
+let items = [];
+let obstacles = [];
+let enemies = [];
+
+// 적 AI 속도
+let enemySpeed = 1;
+
+// 초기 스테이지 생성
+function createStage(stage){
+    platforms = [];
+    items = [];
+    obstacles = [];
+    enemies = [];
+
+    // 바닥
+    platforms.push({x:0, y:canvas.height-20, width:canvas.width, height:20, dx:0});
+
+    // 플랫폼 생성
+    for(let i=1;i<=5+stage%5;i++){
+        let width = Math.random()*100+50;
+        let x = Math.random()*(canvas.width-width);
+        let y = canvas.height - 50 - i*50;
+        let dx = (Math.random()<0.5?1:-1)*(Math.random()*1+0.5);
+        platforms.push({x,y,width,height:10,dx});
+    }
+
+    // 아이템 생성
+    for(let i=0;i<stage+2;i++){
+        let p = platforms[Math.floor(Math.random()*platforms.length)];
+        items.push({x:p.x+Math.random()*(p.width-10), y:p.y-15, width:10, height:10, collected:false});
+    }
+
+    // 장애물 생성
+    for(let i=0;i<stage;i++){
+        let p = platforms[Math.floor(Math.random()*platforms.length)];
+        obstacles.push({x:p.x+Math.random()*(p.width-15), y:p.y-10, width:15, height:10});
+    }
+
+    // 적 생성
+    for(let i=0;i<stage;i++){
+        let p = platforms[Math.floor(Math.random()*platforms.length)];
+        enemies.push({x:p.x, y:p.y-20, width:30, height:30, alive:true, dx:(Math.random()<0.5?1:-1)*enemySpeed});
+    }
+
+    // 배경 색
+    canvas.style.background = bgColors[stage%bgColors.length];
+}
+
+// 충돌 체크
+function isColliding(a,b){
+    return a.x < b.x+b.width && a.x+a.width > b.x && a.y < b.y+b.height && a.y+a.height > b.y;
+}
+
+// 플레이어 그리기
+function drawPlayer(){ ctx.fillStyle="#ff5722"; ctx.fillRect(player.x,player.y,player.width,player.height); }
+
+// 플랫폼 그리기
+function drawPlatforms(){ ctx.fillStyle="#4caf50"; platforms.forEach(p=>ctx.fillRect(p.x,p.y,p.width,p.height)); }
+
+// 아이템 그리기
+function drawItems(){ ctx.fillStyle="#ffff00"; items.forEach(i=>{ if(!i.collected) ctx.fillRect(i.x,i.y,i.width,i.height); }); }
+
+// 장애물 그리기
+function drawObstacles(){ ctx.fillStyle="#000"; obstacles.forEach(o=>ctx.fillRect(o.x,o.y,o.width,o.height)); }
+
+// 적 그리기
+function drawEnemies(){ ctx.fillStyle="#f00"; enemies.forEach(e=>{ if(e.alive) ctx.fillRect(e.x,e.y,e.width,e.height); }); }
+
+// 총알 그리기
+function drawBullets(){ ctx.fillStyle="#00f"; player.bullets.forEach(b=>ctx.fillRect(b.x,b.y,b.width,b.height)); }
+
+// 업데이트
+function update(){
+    // 플레이어 이동
+    player.dx=0;
+    if(keys["ArrowLeft"]) player.dx=-player.speed;
+    if(keys["ArrowRight"]) player.dx=player.speed;
+
+    // 점프
+    if(keys["ArrowUp"] && player.onGround){ player.dy=-player.jumpPower; player.onGround=false; }
+
+    // 총알 발사
+    if(keys[" "] && player.bullets.length<5){ player.bullets.push({x:player.x+player.width/2-2, y:player.y, width:4, height:10}); keys[" "]=false; }
+
+    // 중력 적용
+    player.dy+=gravity;
+
+    // 위치 업데이트
+    player.x += player.dx;
+    player.y += player.dy;
+
+    // 플랫폼 충돌
+    player.onGround=false;
+    platforms.forEach(p=>{
+        // 플랫폼 이동
+        p.x += p.dx;
+        if(p.x<0 || p.x+p.width>canvas.width) p.dx*=-1;
+        if(isColliding(player,p) && player.dy>=0){
+            player.y = p.y - player.height;
+            player.dy=0;
+            player.onGround=true;
+        }
+    });
+
+    // 아이템 수집
+    items.forEach(i=>{ if(!i.collected && isColliding(player,i)){ i.collected=true; score+=10; } });
+
+    // 장애물 충돌
+    obstacles.forEach(o=>{ if(isColliding(player,o)){ alert("게임 오버! 스테이지 "+stage+" 실패"); document.location.reload(); } });
+
+    // 적 이동
+    enemies.forEach(e=>{
+        if(e.alive){
+            e.x += e.dx;
+            if(e.x<0 || e.x+e.width>canvas.width) e.dx*=-1;
+            if(isColliding(player,e)){ alert("게임 오버! 스테이지 "+stage+" 실패"); document.location.reload(); }
+        }
+    });
+
+    // 총알 이동 및 적 맞추기
+    player.bullets.forEach((b,bi)=>{
+        b.y -=5;
+        enemies.forEach(e=>{
+            if(e.alive && isColliding(b,e)){
+                e.alive=false;
+                player.bullets.splice(bi,1);
+                score+=5;
+            }
+        });
+    });
+
+    // 화면 밖 제한
+    if(player.x<0) player.x=0;
+    if(player.x+player.width>canvas.width) player.x=canvas.width-player.width;
+    if(player.y+player.height>canvas.height){ alert("게임 오버! 스테이지 "+stage+" 실패"); document.location.reload(); }
+
+    // 스테이지 완료
+    if(items.every(i=>i.collected) && enemies.every(e=>!e.alive)){
+        stage++;
+        enemySpeed += 0.2;
+        createStage(stage);
+    }
+
+    // 정보 업데이트
+    document.getElementById("info").innerText = `점수: ${score} | 스테이지: ${stage}`;
+}
+
+// 그리기
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawPlatforms();
+    drawItems();
+    drawObstacles();
+    drawEnemies();
+    drawBullets();
+    drawPlayer();
+}
+
+// 게임 루프
+function loop(){ update(); draw(); requestAnimationFrame(loop); }
+
+// 시작
+createStage(stage);
+loop();
+</script>
+
+</body>
+</html>
